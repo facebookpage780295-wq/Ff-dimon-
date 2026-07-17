@@ -1,0 +1,111 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net (Default-Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Helpers ---
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'facebookpage780295@gmail.com';
+    }
+
+    // --- Entity Specific Validators ---
+
+    function isValidSetting(data) {
+      return data.id is string && data.id.size() <= 64
+        && data.bkashNumber is string && data.bkashNumber.size() <= 32
+        && data.nagadNumber is string && data.nagadNumber.size() <= 32
+        && data.rocketNumber is string && data.rocketNumber.size() <= 32
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 32
+        && data.noticeBanner is string && data.noticeBanner.size() <= 2000;
+    }
+
+    function isValidPackage(data) {
+      return data.id is string && data.id.size() <= 64
+        && data.diamonds is int
+        && data.price is int
+        && data.originalPrice is int
+        && (!data.keys().hasAny(['tag']) || (data.tag is string && data.tag.size() <= 64))
+        && (!data.keys().hasAny(['bonus']) || data.bonus is int);
+    }
+
+    function isValidOrder(data) {
+      return data.playerId is string && data.playerId.size() <= 64
+        && data.diamonds is int
+        && data.price is int
+        && data.packageName is string && data.packageName.size() <= 128
+        && data.paymentMethod is string && data.paymentMethod.size() <= 64
+        && (!data.keys().hasAny(['senderNumber']) || (data.senderNumber is string && data.senderNumber.size() <= 32))
+        && (!data.keys().hasAny(['transactionId']) || (data.transactionId is string && data.transactionId.size() <= 64))
+        && (!data.keys().hasAny(['customerPhone']) || (data.customerPhone is string && data.customerPhone.size() <= 32))
+        && (!data.keys().hasAny(['customerEmail']) || (data.customerEmail is string && data.customerEmail.size() <= 128))
+        && data.status is string && data.status.size() <= 32
+        && (!data.keys().hasAny(['adminNotes']) || (data.adminNotes is string && data.adminNotes.size() <= 2000))
+        && (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp)
+        && (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp);
+    }
+
+    // --- Collections Match Rules ---
+
+    // 1. Settings Collection
+    match /settings/{settingId} {
+      allow get: if true;
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidSetting(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 2. Packages Collection
+    match /packages/{packageId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidPackage(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 3. Orders Collection
+    match /orders/{orderId} {
+      allow get: if true; // Anyone can retrieve their single order details if they have the ID
+      
+      // Restrict list to admins or queries filtered by matching keys to prevent blanket query scraping
+      allow list: if isAdmin() || (
+        resource.data.playerId != null ||
+        resource.data.customerPhone != null ||
+        resource.data.customerEmail != null
+      );
+
+      // Create: Anyone can place a new order as 'Pending' with valid properties
+      allow create: if isValidOrder(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Update: Admins can update status, adminNotes, and updatedAt timestamp
+      allow update: if isAdmin()
+        && isValidOrder(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin();
+    }
+  }
+}

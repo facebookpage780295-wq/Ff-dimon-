@@ -1,0 +1,6 @@
+{
+  "name": "FF Diamond Top-up BD",
+  "description": "বাংলাদেশের সেরা ও বিশ্বস্ত ফ্রি ফায়ার ডায়মন্ড টপ-আপ ওয়েবসাইট। বিকাশ, রকেট বা নগদের মাধ্যমে অতি দ্রুত সরাসরি ইউআইডি (UID) টপ-আপ করুন।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

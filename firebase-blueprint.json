@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "Setting": {
+      "title": "Setting",
+      "description": "Global shop numbers and banner notifications",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "bkashNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "nagadNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "rocketNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "noticeBanner": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": ["id", "bkashNumber", "nagadNumber", "rocketNumber", "whatsappNumber", "noticeBanner"]
+    },
+    "Package": {
+      "title": "Package",
+      "description": "Top-up bundle details and pricing",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "diamonds": {
+          "type": "integer"
+        },
+        "price": {
+          "type": "integer"
+        },
+        "originalPrice": {
+          "type": "integer"
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "bonus": {
+          "type": "integer"
+        }
+      },
+      "required": ["id", "diamonds", "price", "originalPrice"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Top-up order placed by customers",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "diamonds": {
+          "type": "integer"
+        },
+        "price": {
+          "type": "integer"
+        },
+        "packageName": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "paymentMethod": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "senderNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "transactionId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "required": ["playerId", "diamonds", "price", "packageName", "paymentMethod", "status"]
+    }
+  },
+  "firestore": {
+    "settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/Setting"
+      },
+      "description": "Global site variables"
+    },
+    "packages/{packageId}": {
+      "schema": {
+        "$ref": "#/entities/Package"
+      },
+      "description": "Reseller bundle list"
+    },
+    "orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Diamond orders queue"
+    }
+  }
+}
