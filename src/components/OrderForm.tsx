@@ -40,6 +40,7 @@ interface OrderFormProps {
   currentUserPhone?: string;
   userProfile?: UserProfile | null;
   onRefreshProfile?: () => Promise<void>;
+  onLoginClick?: () => void;
 }
 
 export const OrderForm: React.FC<OrderFormProps> = ({
@@ -52,10 +53,12 @@ export const OrderForm: React.FC<OrderFormProps> = ({
   currentUserPhone = '',
   userProfile = null,
   onRefreshProfile,
+  onLoginClick,
 }) => {
   const { t, language } = useLanguage();
   const [playerId, setPlayerId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Rocket' | 'Wallet'>('bKash');
+  const [paymentCategory, setPaymentCategory] = useState<'wallet' | 'direct'>(userProfile ? 'wallet' : 'direct');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [customerPhone, setCustomerPhone] = useState(currentUserPhone);
@@ -309,131 +312,242 @@ export const OrderForm: React.FC<OrderFormProps> = ({
       {/* STEP 3: PAYMENT & SUBMISSION (Only shows after selecting a package to keep it simple and clean) */}
       {selectedPackage && (
         <div className="bg-[#161B22] border border-white/10 rounded-3xl p-6 space-y-6 shadow-2xl animate-fade-in" id="step-payment-section">
-          {/* Payment Method Tabs */}
-          <div>
-            <label className="text-base font-bold text-slate-200 flex items-center space-x-2 mb-4">
+          
+          {/* Payment Option Selection Header */}
+          <div className="space-y-3.5">
+            <label className="text-base font-bold text-slate-200 flex items-center space-x-2">
               <CreditCard className="w-5 h-5 text-orange-400" />
-              <span>{t('selectPayment')}</span>
+              <span>{language === 'bn' ? 'কীভাবে পেমেন্ট করবেন তা সিলেক্ট করুন' : 'Choose How to Pay'}</span>
             </label>
-
-            <div className={`grid ${userProfile ? 'grid-cols-4' : 'grid-cols-3'} gap-2.5`} id="payment-tabs">
-              {(['bKash', 'Nagad', 'Rocket', 'Wallet'] as const).map((method) => {
-                if (method === 'Wallet' && !userProfile) return null;
-
-                const isActive = paymentMethod === method;
-                let colorClass = '';
-                
-                if (method === 'bKash') {
-                  colorClass = isActive ? 'bg-[#e2125f]/15 text-[#e2125f] border-[#e2125f]' : 'hover:border-[#e2125f]/30';
-                } else if (method === 'Nagad') {
-                  colorClass = isActive ? 'bg-[#f47321]/15 text-[#f47321] border-[#f47321]' : 'hover:border-[#f47321]/30';
-                } else if (method === 'Rocket') {
-                  colorClass = isActive ? 'bg-[#8c3494]/15 text-[#8c3494] border-[#8c3494]' : 'hover:border-[#8c3494]/30';
-                } else {
-                  colorClass = isActive ? 'bg-amber-500/15 text-amber-400 border-amber-500' : 'hover:border-amber-500/30';
-                }
-
-                return (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setPaymentMethod(method)}
-                    className={`p-2.5 rounded-xl border font-bold text-xs sm:text-sm transition-all duration-200 flex flex-col items-center justify-center space-y-1 ${
-                      isActive 
-                        ? 'border-2 scale-[1.02] shadow-md shadow-black/40' 
-                        : 'bg-[#0D1117] border-white/10 text-slate-400'
-                    } ${colorClass}`}
-                    id={`btn-payment-${method}`}
-                  >
-                    {/* Visual Mock Logo */}
-                    <span className="text-sm tracking-tight font-sans">
-                      {method === 'Wallet' ? (language === 'bn' ? 'ওয়ালেট' : 'Wallet') : method}
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5" id="payment-category-selector">
+              {/* Option A: Wallet Balance */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentCategory('wallet');
+                  setPaymentMethod('Wallet');
+                }}
+                className={`p-4 rounded-2xl border text-left transition-all duration-200 flex items-start space-x-3.5 ${
+                  paymentCategory === 'wallet'
+                    ? 'bg-emerald-500/10 border-emerald-500 shadow-lg shadow-emerald-500/5'
+                    : 'bg-[#0D1117]/80 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className={`p-2 rounded-xl mt-0.5 ${paymentCategory === 'wallet' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-950 text-slate-500'}`}>
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div className="flex-grow space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-200">
+                      {language === 'bn' ? 'ওয়ালেট ব্যালেন্স দিয়ে কিনুন' : 'Buy with Wallet Balance'}
                     </span>
-                    <span className="text-[8px] font-mono opacity-80 uppercase tracking-widest font-normal">
-                      {method === 'Wallet' ? `৳${userProfile?.balance || 0}` : 'Manual'}
+                    <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold">
+                      ৳ Instant
                     </span>
-                  </button>
-                );
-              })}
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {language === 'bn' 
+                      ? 'আপনার ওয়ালেটের জমা টাকা দিয়ে সরাসরি এবং সাথে সাথে ডায়মন্ড কিনুন।' 
+                      : 'Purchase directly and instantly using your deposited wallet balance.'}
+                  </p>
+                  {userProfile && (
+                    <span className="inline-block text-xs text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-0.5 rounded-lg font-sans mt-1">
+                      {language === 'bn' ? `বর্তমান ব্যালেন্স: ৳${userProfile.balance || 0}` : `Wallet Balance: ৳${userProfile.balance || 0}`}
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              {/* Option B: Direct Mobile Send Money */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentCategory('direct');
+                  if (paymentMethod === 'Wallet') {
+                    setPaymentMethod('bKash');
+                  }
+                }}
+                className={`p-4 rounded-2xl border text-left transition-all duration-200 flex items-start space-x-3.5 ${
+                  paymentCategory === 'direct'
+                    ? 'bg-orange-500/10 border-orange-500 shadow-lg shadow-orange-500/5'
+                    : 'bg-[#0D1117]/80 border-slate-800 hover:border-slate-700'
+                }`}
+              >
+                <div className={`p-2 rounded-xl mt-0.5 ${paymentCategory === 'direct' ? 'bg-orange-500/20 text-orange-400' : 'bg-slate-950 text-slate-500'}`}>
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div className="flex-grow space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-200">
+                      {language === 'bn' ? 'বিকাশ / নগদ / রকেট Send Money' : 'Direct Mobile Send Money'}
+                    </span>
+                    <span className="text-[10px] bg-orange-500/20 text-orange-400 px-2 py-0.5 rounded-full font-bold">
+                      Manual
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {language === 'bn' 
+                      ? 'আমাদের পার্সোনাল নাম্বারে টাকা পাঠিয়ে অর্ডার সাবমিট করুন।' 
+                      : 'Send money to our personal numbers and verify using sender info.'}
+                  </p>
+                </div>
+              </button>
             </div>
           </div>
 
-          {/* Money Transfer Instructions */}
-          {paymentMethod === 'Wallet' ? (
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 sm:p-5 space-y-3" id="wallet-payment-info">
-              <div className="flex items-center space-x-3 text-amber-400">
-                <Wallet className="w-6 h-6 animate-pulse" />
-                <h4 className="text-sm font-bold">{language === 'bn' ? 'ওয়ালেট ব্যালেন্স দিয়ে কিনছেন' : 'Paying via Wallet Balance'}</h4>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
-                {language === 'bn' 
-                  ? `আপনি আপনার ওয়ালেট ব্যালেন্স থেকে সরাসরি ডায়মন্ড কিনতে যাচ্ছেন। অর্ডারের পর আপনার ওয়ালেট ব্যালেন্স থেকে ${selectedPackage.price} ৳ কেটে নেওয়া হবে।` 
-                  : `You are purchasing directly using your wallet balance. After order submission, ${selectedPackage.price} BDT will be deducted from your wallet.`
-                }
-              </p>
-              <div className="flex justify-between items-center bg-slate-950/60 p-3.5 rounded-xl border border-white/5 text-xs">
-                <div className="space-y-0.5">
-                  <span className="text-slate-400 block">{language === 'bn' ? 'আপনার বর্তমান ব্যালেন্স:' : 'Your Current Balance:'}</span>
-                  <span className="text-sm font-bold text-slate-100 font-mono">৳{userProfile?.balance || 0}</span>
+          {/* Conditional Subsections based on Option Choice */}
+          {paymentCategory === 'wallet' ? (
+            /* WALLET OPTION CHOSEN */
+            !userProfile ? (
+              /* Not logged in wallet auth prompt */
+              <div className="bg-[#0D1117]/90 border border-slate-800 rounded-2xl p-6 text-center space-y-4" id="wallet-auth-prompt">
+                <div className="w-12 h-12 bg-amber-500/10 text-amber-400 border border-amber-500/20 rounded-full flex items-center justify-center mx-auto">
+                  <Wallet className="w-5 h-5" />
                 </div>
-                <div className="space-y-0.5 text-right">
-                  <span className="text-slate-400 block">{language === 'bn' ? 'বাকি থাকবে:' : 'Remaining Balance:'}</span>
-                  <span className={`text-sm font-bold font-mono ${((userProfile?.balance || 0) - selectedPackage.price) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    ৳{Math.max(0, (userProfile?.balance || 0) - selectedPackage.price)}
-                  </span>
+                <div className="space-y-1.5 max-w-sm mx-auto">
+                  <h4 className="font-bold text-slate-200 text-sm">
+                    {language === 'bn' ? 'অ্যাকাউন্টে লগইন করুন' : 'Please Log In First'}
+                  </h4>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    {language === 'bn' 
+                      ? 'ওয়ালেট ব্যালেন্স ব্যবহার করতে আপনাকে প্রথমে আপনার অ্যাকাউন্টে লগইন করতে হবে।' 
+                      : 'You must be logged in to make a purchase using your live wallet balance.'}
+                  </p>
+                </div>
+                {onLoginClick && (
+                  <button
+                    type="button"
+                    onClick={onLoginClick}
+                    className="px-5 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 text-slate-950 font-extrabold rounded-xl text-xs transition-all active:scale-95"
+                  >
+                    {language === 'bn' ? 'লগইন / রেজিস্টার করুন' : 'Log In / Register Now'}
+                  </button>
+                )}
+              </div>
+            ) : (
+              /* Logged in wallet instructions & balance check */
+              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 sm:p-5 space-y-4 animate-fade-in" id="wallet-payment-info">
+                <div className="flex items-center space-x-3 text-emerald-400">
+                  <Wallet className="w-6 h-6" />
+                  <h4 className="text-sm font-bold">
+                    {language === 'bn' ? 'ওয়ালেট ব্যালেন্স দিয়ে পেমেন্ট' : 'Paying via Wallet Balance'}
+                  </h4>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+                  {language === 'bn' 
+                    ? `আপনি আপনার ওয়ালেট ব্যালেন্স থেকে সরাসরি ডায়মন্ড কিনতে যাচ্ছেন। অর্ডার কনফার্ম করার পর আপনার ওয়ালেট ব্যালেন্স থেকে ${selectedPackage.price} ৳ কেটে নেওয়া হবে।` 
+                    : `You are purchasing directly using your wallet balance. After order submission, ${selectedPackage.price} BDT will be automatically deducted from your wallet.`
+                  }
+                </p>
+                <div className="grid grid-cols-2 gap-3 bg-slate-950/60 p-4 rounded-xl border border-white/5 text-xs font-sans">
+                  <div className="space-y-1 border-r border-slate-800">
+                    <span className="text-slate-400 block">{language === 'bn' ? 'আপনার বর্তমান ব্যালেন্স:' : 'Your Current Balance:'}</span>
+                    <span className="text-base font-bold text-slate-100 font-mono">৳{userProfile.balance || 0}</span>
+                  </div>
+                  <div className="space-y-1 pl-3">
+                    <span className="text-slate-400 block">{language === 'bn' ? 'অর্ডারের পর ব্যালেন্স থাকবে:' : 'Remaining Balance:'}</span>
+                    <span className={`text-base font-bold font-mono ${((userProfile.balance || 0) - selectedPackage.price) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                      ৳{Math.max(0, (userProfile.balance || 0) - selectedPackage.price)}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )
           ) : (
-            <div className="bg-[#0D1117] border border-white/10 rounded-xl p-4 sm:p-5 space-y-3.5" id="send-money-guide">
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans flex items-center space-x-1.5">
-                <span className="inline-block w-2 h-2 bg-orange-400 rounded-full animate-ping" />
-                <span>{t('sendMoneyInstructions')}</span>
-              </p>
+            /* DIRECT MOBILE MONEY OPTION CHOSEN */
+            <div className="space-y-5 animate-fade-in" id="direct-payment-info">
+              {/* Sub-tabs for direct gateways (bKash/Nagad/Rocket) */}
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-slate-300 block">
+                  {language === 'bn' ? 'মোবাইল ব্যাংকিং গেটওয়ে নির্বাচন করুন:' : 'Select Mobile Banking Gateway:'}
+                </span>
+                <div className="grid grid-cols-3 gap-2.5" id="direct-payment-tabs">
+                  {(['bKash', 'Nagad', 'Rocket'] as const).map((method) => {
+                    const isActive = paymentMethod === method;
+                    let colorClass = '';
+                    
+                    if (method === 'bKash') {
+                      colorClass = isActive ? 'bg-[#e2125f]/15 text-[#e2125f] border-[#e2125f]' : 'hover:border-[#e2125f]/30';
+                    } else if (method === 'Nagad') {
+                      colorClass = isActive ? 'bg-[#f47321]/15 text-[#f47321] border-[#f47321]' : 'hover:border-[#f47321]/30';
+                    } else {
+                      colorClass = isActive ? 'bg-[#8c3494]/15 text-[#8c3494] border-[#8c3494]' : 'hover:border-[#8c3494]/30';
+                    }
 
-              {/* Configured Number display */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1C2128] border border-white/5 p-3.5 rounded-xl">
-                <div className="flex items-center space-x-3">
-                  <div className={`p-2 rounded-lg font-bold text-xs uppercase ${
-                    paymentMethod === 'bKash' ? 'bg-[#e2125f]/15 text-[#e2125f]' :
-                    paymentMethod === 'Nagad' ? 'bg-[#f47321]/15 text-[#f47321]' :
-                    'bg-[#8c3494]/15 text-[#8c3494]'
-                  }`}>
-                    {paymentMethod}
-                  </div>
-                  <div>
-                    <span className="text-base font-mono font-bold text-slate-100 select-all tracking-wider">
-                      {getGatewayNumber()}
-                    </span>
-                    <span className="block text-[10px] text-slate-400 font-medium">
-                      ({t('personal')})
-                    </span>
-                  </div>
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => setPaymentMethod(method)}
+                        className={`p-2.5 rounded-xl border font-bold text-xs sm:text-sm transition-all duration-200 flex flex-col items-center justify-center space-y-1 ${
+                          isActive 
+                            ? 'border-2 scale-[1.02] shadow-md shadow-black/40' 
+                            : 'bg-[#0D1117] border-white/10 text-slate-400'
+                        } ${colorClass}`}
+                        id={`btn-payment-${method}`}
+                      >
+                        <span className="text-sm font-sans tracking-tight">{method}</span>
+                        <span className="text-[8px] font-mono opacity-80 uppercase tracking-widest font-normal">
+                          Send Money
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(getGatewayNumber())}
-                  className="px-3 py-2 bg-[#0D1117] hover:bg-slate-800 text-slate-300 hover:text-orange-400 border border-white/10 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1 transition-all"
-                >
-                  {copiedNumber ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="text-emerald-400">{t('copied')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>{language === 'bn' ? 'নম্বর কপি করুন' : 'Copy Number'}</span>
-                    </>
-                  )}
-                </button>
               </div>
 
-              {/* Total Amount to Send */}
-              <div className="pt-2 border-t border-slate-900 flex justify-between items-center text-xs text-slate-400 font-semibold">
-                <span>{language === 'bn' ? 'মোট পেমেন্ট পরিমাণ:' : 'Total Payable Amount:'}</span>
-                <span className="text-lg font-bold text-amber-400 font-sans">{selectedPackage.price} BDT (৳)</span>
+              {/* Send money step-by-step instructions */}
+              <div className="bg-[#0D1117] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4" id="send-money-instructions">
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans flex items-center space-x-1.5">
+                  <span className="inline-block w-2 h-2 bg-orange-400 rounded-full animate-ping shrink-0" />
+                  <span>{t('sendMoneyInstructions')}</span>
+                </p>
+
+                {/* Number display card */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1C2128] border border-white/5 p-3.5 rounded-xl">
+                  <div className="flex items-center space-x-3">
+                    <div className={`p-2 rounded-lg font-bold text-xs uppercase ${
+                      paymentMethod === 'bKash' ? 'bg-[#e2125f]/15 text-[#e2125f]' :
+                      paymentMethod === 'Nagad' ? 'bg-[#f47321]/15 text-[#f47321]' :
+                      'bg-[#8c3494]/15 text-[#8c3494]'
+                    }`}>
+                      {paymentMethod}
+                    </div>
+                    <div>
+                      <span className="text-base font-mono font-bold text-slate-100 select-all tracking-wider block">
+                        {getGatewayNumber()}
+                      </span>
+                      <span className="block text-[10px] text-slate-400 font-medium">
+                        ({t('personal')})
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(getGatewayNumber())}
+                    className="px-3.5 py-2 bg-[#0D1117] hover:bg-slate-800 text-slate-300 hover:text-orange-400 border border-white/10 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1.5 transition-all"
+                  >
+                    {copiedNumber ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="text-emerald-400">{t('copied')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>{language === 'bn' ? 'নম্বর কপি করুন' : 'Copy Number'}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Cost summary bar */}
+                <div className="pt-2 border-t border-slate-850 flex justify-between items-center text-xs text-slate-400 font-semibold">
+                  <span>{language === 'bn' ? 'মোট পেমেন্ট পরিমাণ:' : 'Total Payable Amount:'}</span>
+                  <span className="text-base font-bold text-amber-400 font-sans">{selectedPackage.price} BDT (৳)</span>
+                </div>
               </div>
             </div>
           )}

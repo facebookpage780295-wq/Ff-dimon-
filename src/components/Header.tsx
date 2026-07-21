@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from './LanguageContext';
-import { Gamepad2, Search, HelpCircle, Shield, LogIn, LogOut, Globe, User } from 'lucide-react';
+import { Gamepad2, Search, HelpCircle, Shield, LogIn, LogOut, Globe, User, Wallet } from 'lucide-react';
 import { User as FirebaseUser } from 'firebase/auth';
 
 interface HeaderProps {
@@ -10,6 +10,7 @@ interface HeaderProps {
   onLoginClick: () => void;
   onLogoutClick: () => void;
   isAdmin: boolean;
+  balance?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -19,6 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   onLoginClick,
   onLogoutClick,
   isAdmin,
+  balance,
 }) => {
   const { language, setLanguage, t } = useLanguage();
 
@@ -148,6 +150,20 @@ export const Header: React.FC<HeaderProps> = ({
             {/* User Auth */}
             {currentUser ? (
               <div className="flex items-center space-x-2" id="user-profile">
+                {/* Balance pill */}
+                <button 
+                  onClick={() => setActiveTab('add_money')}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all duration-200 flex items-center space-x-1.5 ${
+                    activeTab === 'add_money'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-[0_0_15px_rgba(16,185,129,0.1)]'
+                      : 'bg-[#10B981]/10 hover:bg-[#10B981]/15 text-emerald-400 border-[#10B981]/20 hover:border-[#10B981]/35'
+                  }`}
+                  title={language === 'bn' ? 'ওয়ালেটে টাকা এড করুন' : 'Load Wallet Balance'}
+                >
+                  <Wallet className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>৳ {balance !== undefined ? balance : 0}</span>
+                </button>
+
                 <span className="hidden lg:inline text-xs text-slate-300 bg-slate-900 border border-slate-800 px-2 py-1.5 rounded-lg flex items-center space-x-1">
                   <User className="w-3.5 h-3.5 text-orange-400" />
                   <span className="truncate max-w-[120px]">

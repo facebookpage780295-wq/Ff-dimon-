@@ -27,6 +27,7 @@ import {
   Search, 
   Trash2, 
   Plus, 
+  Edit2, 
   MessageSquare,
   AlertTriangle,
   RefreshCw,
@@ -88,6 +89,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     displayNameEn: ''
   });
   const [packageSaving, setPackageSaving] = useState(false);
+  const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
 
   // 1. Check direct access for the owner email
   useEffect(() => {
@@ -190,12 +192,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  // Add Dynamic Package
+  // Add / Edit Dynamic Package
   const handleAddPackage = async (e: React.FormEvent) => {
     e.preventDefault();
     setPackageSaving(true);
     try {
-      const generatedId = `pkg_${Date.now()}`;
+      const generatedId = editingPackageId || `pkg_${Date.now()}`;
       const payload: DiamondPackage = {
         id: generatedId,
         diamonds: Number(newPackage.diamonds),
@@ -209,7 +211,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       };
 
       await savePackage(payload);
-      setPackages(prev => [...prev, payload].sort((a,b) => a.price - b.price));
+
+      if (editingPackageId) {
+        setPackages(prev => prev.map(p => p.id === editingPackageId ? payload : p).sort((a,b) => a.price - b.price));
+        setEditingPackageId(null);
+        alert(language === 'bn' ? 'প্যাকেজ সফলভাবে আপডেট করা হয়েছে!' : 'Package updated successfully!');
+      } else {
+        setPackages(prev => [...prev, payload].sort((a,b) => a.price - b.price));
+        alert(language === 'bn' ? 'প্যাকেজ সফলভাবে যোগ করা হয়েছে!' : 'Package added successfully!');
+      }
       
       // Reset form
       setNewPackage({
@@ -222,12 +232,45 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         displayName: '',
         displayNameEn: ''
       });
-      alert(language === 'bn' ? 'প্যাকেজ যোগ করা হয়েছে!' : 'Package added successfully!');
     } catch (err) {
       console.error(err);
+      alert(language === 'bn' ? 'অপারেশন ব্যর্থ হয়েছে।' : 'Operation failed.');
     } finally {
       setPackageSaving(false);
     }
+  };
+
+  const handleStartEditPackage = (pkg: DiamondPackage) => {
+    setEditingPackageId(pkg.id);
+    setNewPackage({
+      diamonds: pkg.diamonds,
+      price: pkg.price,
+      originalPrice: pkg.originalPrice,
+      tag: pkg.tag || '',
+      bonus: pkg.bonus || 0,
+      category: pkg.category || 'diamonds',
+      displayName: pkg.displayName || '',
+      displayNameEn: pkg.displayNameEn || ''
+    });
+    // Scroll form into view if needed
+    const formEl = document.getElementById('panel-packages');
+    if (formEl) {
+      formEl.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingPackageId(null);
+    setNewPackage({
+      diamonds: 100,
+      price: 90,
+      originalPrice: 100,
+      tag: '',
+      bonus: 0,
+      category: 'diamonds',
+      displayName: '',
+      displayNameEn: ''
+    });
   };
 
   // Delete dynamic package
@@ -331,6 +374,79 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <RefreshCw className={`w-3.5 h-3.5 ${ordersLoading ? 'animate-spin' : ''}`} />
           <span>Reload</span>
         </button>
+      </div>
+
+      {/* Stats Cards Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" id="admin-stats-overview">
+        {/* Orders Stat */}
+        <div 
+          onClick={() => setActiveSubTab('orders')}
+          className={`cursor-pointer bg-[#161B22]/80 border p-4 rounded-2xl flex items-center justify-between transition-all duration-200 ${
+            activeSubTab === 'orders' ? 'border-orange-500/50 bg-[#161B22]' : 'border-slate-800 hover:border-orange-500/20'
+          }`}
+        >
+          <div className="space-y-1">
+            <span className="text-xs text-slate-400 font-medium block">
+              {language === 'bn' ? 'মোট অর্ডার' : 'Total Orders'}
+            </span>
+            <span className="text-2xl font-extrabold text-slate-100 font-sans block">
+              {orders.length}
+            </span>
+          </div>
+          <div className="relative p-2.5 bg-orange-500/10 text-orange-400 rounded-xl">
+            <ShoppingBag className="w-5 h-5" />
+            {orders.filter(o => o.status === 'Pending').length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-orange-500 text-[10px] font-black text-slate-950 shadow-md">
+                {orders.filter(o => o.status === 'Pending').length}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Add Money Stat */}
+        <div 
+          onClick={() => setActiveSubTab('add_money')}
+          className={`cursor-pointer bg-[#161B22]/80 border p-4 rounded-2xl flex items-center justify-between transition-all duration-200 ${
+            activeSubTab === 'add_money' ? 'border-emerald-500/50 bg-[#161B22]' : 'border-slate-800 hover:border-emerald-500/20'
+          }`}
+        >
+          <div className="space-y-1">
+            <span className="text-xs text-slate-400 font-medium block">
+              {language === 'bn' ? 'টাকা লোড রিকোয়েস্ট' : 'Add Money Requests'}
+            </span>
+            <span className="text-2xl font-extrabold text-slate-100 font-sans block">
+              {addMoneyRequests.length}
+            </span>
+          </div>
+          <div className="relative p-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl">
+            <Wallet className="w-5 h-5" />
+            {addMoneyRequests.filter(r => r.status === 'Pending').length > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-black text-slate-950 shadow-md animate-bounce">
+                {addMoneyRequests.filter(r => r.status === 'Pending').length}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Packages Stat */}
+        <div 
+          onClick={() => setActiveSubTab('packages')}
+          className={`cursor-pointer bg-[#161B22]/80 border p-4 rounded-2xl flex items-center justify-between transition-all duration-200 ${
+            activeSubTab === 'packages' ? 'border-amber-500/50 bg-[#161B22]' : 'border-slate-800 hover:border-amber-500/20'
+          }`}
+        >
+          <div className="space-y-1">
+            <span className="text-xs text-slate-400 font-medium block">
+              {language === 'bn' ? 'ডায়মন্ড প্যাকেজ' : 'Diamond Packages'}
+            </span>
+            <span className="text-2xl font-extrabold text-slate-100 font-sans block">
+              {packages.length}
+            </span>
+          </div>
+          <div className="p-2.5 bg-amber-500/10 text-amber-400 rounded-xl">
+            <Gem className="w-5 h-5" />
+          </div>
+        </div>
       </div>
 
       {/* Tabs Switcher */}
@@ -647,11 +763,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* C. DIAMOND PACKAGES MANAGER */}
       {activeSubTab === 'packages' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6" id="panel-packages">
-          {/* Add Package Form */}
+          {/* Add / Edit Package Form */}
           <div className="lg:col-span-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 md:p-6 space-y-4 shadow-md h-fit">
             <h3 className="font-bold text-slate-100 font-sans border-b border-slate-800 pb-2.5 flex items-center space-x-1.5 text-base">
-              <Plus className="w-5 h-5 text-orange-400" />
-              <span>{language === 'bn' ? 'নতুন প্যাকেজ যোগ করুন' : 'Add New Bundle'}</span>
+              {editingPackageId ? (
+                <Edit2 className="w-5 h-5 text-orange-400" />
+              ) : (
+                <Plus className="w-5 h-5 text-orange-400" />
+              )}
+              <span>
+                {editingPackageId 
+                  ? (language === 'bn' ? 'প্যাকেজ পরিবর্তন করুন' : 'Edit Package Bundle')
+                  : (language === 'bn' ? 'নতুন প্যাকেজ যোগ করুন' : 'Add New Bundle')}
+              </span>
             </h3>
 
             <form onSubmit={handleAddPackage} className="space-y-4 text-xs sm:text-sm">
@@ -706,7 +830,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   placeholder="Popular, Hot, Best Price"
                   value={newPackage.tag}
                   onChange={(e) => setNewPackage(prev => ({ ...prev, tag: e.target.value }))}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-lg px-3 py-2 text-slate-200 outline-none"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-slate-200 outline-none"
                 />
               </div>
 
@@ -747,13 +871,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={packageSaving}
-                className="w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-bold rounded-xl text-xs transition-all flex items-center justify-center space-x-1"
-              >
-                {packageSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Add Package</span>}
-              </button>
+              {editingPackageId ? (
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={packageSaving}
+                    className="flex-1 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-bold rounded-xl text-xs transition-all flex items-center justify-center space-x-1"
+                  >
+                    {packageSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>{language === 'bn' ? 'আপডেট করুন' : 'Update Package'}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs transition-all flex items-center justify-center"
+                  >
+                    <span>{language === 'bn' ? 'বাতিল' : 'Cancel'}</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={packageSaving}
+                  className="w-full py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-bold rounded-xl text-xs transition-all flex items-center justify-center space-x-1"
+                >
+                  {packageSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>{language === 'bn' ? 'প্যাকেজ যোগ করুন' : 'Add Package'}</span>}
+                </button>
+              )}
             </form>
           </div>
 
@@ -794,14 +937,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    onClick={() => handleDeletePackage(pkg.id)}
-                    className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 transition-all"
-                    title="Delete Package"
-                    id={`btn-delete-pkg-${pkg.id}`}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center space-x-2 shrink-0">
+                    <button
+                      onClick={() => handleStartEditPackage(pkg)}
+                      className={`p-2 rounded-lg border transition-all ${
+                        editingPackageId === pkg.id 
+                          ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' 
+                          : 'bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 hover:text-blue-300 border-blue-500/20'
+                      }`}
+                      title="Edit Package"
+                      id={`btn-edit-pkg-${pkg.id}`}
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDeletePackage(pkg.id)}
+                      className="p-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 transition-all"
+                      title="Delete Package"
+                      id={`btn-delete-pkg-${pkg.id}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

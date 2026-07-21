@@ -192,6 +192,32 @@ function AppContent() {
         </div>
       )}
 
+      {/* Live Balance Top Bar */}
+      {currentUser && (
+        <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-transparent border-b border-emerald-500/20 text-emerald-400 py-2 px-4 shadow-sm text-xs sm:text-sm font-semibold" id="top-live-balance-bar">
+          <div className="max-w-7xl mx-auto flex items-center justify-between">
+            <div className="flex items-center space-x-2.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+              </span>
+              <span className="font-sans font-bold tracking-wide">
+                {language === 'bn' 
+                  ? `আপনার লাইভ ওয়ালেট ব্যালেন্স: ৳${currentUserProfile?.balance ?? 0}` 
+                  : `Your Live Wallet Balance: ৳${currentUserProfile?.balance ?? 0}`}
+              </span>
+            </div>
+            <button 
+              onClick={() => setActiveTab('add_money')}
+              className="text-[10px] sm:text-xs bg-emerald-500 hover:bg-emerald-600 hover:shadow-[0_0_15px_rgba(16,185,129,0.3)] text-slate-950 font-black px-3 py-1 rounded-lg transition-all active:scale-95 flex items-center space-x-1"
+            >
+              <span>{language === 'bn' ? 'টাকা যোগ করুন' : 'Load Money'}</span>
+              <span className="font-bold">+</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <Header
         activeTab={activeTab}
@@ -200,6 +226,7 @@ function AppContent() {
         onLoginClick={() => setIsAuthModalOpen(true)}
         onLogoutClick={handleLogout}
         isAdmin={isAdmin || currentUser?.email === 'facebookpage780295@gmail.com'}
+        balance={currentUserProfile?.balance ?? 0}
       />
 
       {/* Main Container */}
@@ -221,6 +248,7 @@ function AppContent() {
                   currentUserPhone={currentUserProfile?.phone || undefined}
                   userProfile={currentUserProfile}
                   onRefreshProfile={refreshUserProfile}
+                  onLoginClick={() => setIsAuthModalOpen(true)}
                 />
               </div>
             </div>
