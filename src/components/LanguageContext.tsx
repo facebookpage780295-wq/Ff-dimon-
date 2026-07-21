@@ -55,7 +55,7 @@ export const translations: Translations = {
   trxIdPlaceholder: { bn: "যেমন: 8N7X9K2L", en: "e.g. 8N7X9K2L" },
   submitOrder: { bn: "অর্ডার কনফার্ম করুন", en: "Confirm Order" },
   orderSuccessTitle: { bn: "অর্ডার সফল হয়েছে!", en: "Order Placed Successfully!" },
-  orderSuccessMsg: { bn: "আপনার অর্ডারটি প্রসেসিংয়ে আছে। ৫-১০ মিনিটের মধ্যে আপনার আইডিতে ডায়মন্ড পৌঁছে যাবে। আপনার অর্ডার আইডি নিচে দেওয়া হলো, এটি সংরক্ষণ করুন:", en: "Your order is processing. Diamonds will reach your account within 5-10 minutes. Your Order ID is listed below, please save it:" },
+  orderSuccessMsg: { bn: "আপনার অর্ডারটি সফলভাবে নেওয়া হয়েছে কিছুক্ষণ অপেক্ষা করুন যাচাই করে আপনার একাউন্টে ডায়মন্ড দেওয়া হবে। নিচে আপনার অর্ডার আইডি দেওয়া হলো, এটি সংরক্ষণ করুন:", en: "Your order has been successfully received. Please wait a while, after verification diamonds will be added to your account. Your Order ID is listed below, please save it:" },
   copyId: { bn: "আইডি কপি করুন", en: "Copy ID" },
   copied: { bn: "কপি হয়েছে!", en: "Copied!" },
   trackThisOrder: { bn: "অর্ডার স্ট্যাটাস দেখুন", en: "Track Status" },

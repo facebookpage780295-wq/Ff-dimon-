@@ -57,8 +57,8 @@ export const OrderForm: React.FC<OrderFormProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const [playerId, setPlayerId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Rocket' | 'Wallet'>('bKash');
   const [paymentCategory, setPaymentCategory] = useState<'wallet' | 'direct'>(userProfile ? 'wallet' : 'direct');
+  const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Rocket' | 'Wallet'>(userProfile ? 'Wallet' : 'bKash');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [customerPhone, setCustomerPhone] = useState(currentUserPhone);
@@ -70,6 +70,17 @@ export const OrderForm: React.FC<OrderFormProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successOrderId, setSuccessOrderId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync state when userProfile shifts (login / logout)
+  React.useEffect(() => {
+    if (userProfile) {
+      setPaymentCategory('wallet');
+      setPaymentMethod('Wallet');
+    } else {
+      setPaymentCategory('direct');
+      setPaymentMethod('bKash');
+    }
+  }, [userProfile]);
 
   // Copy number helper
   const copyToClipboard = (text: string) => {
@@ -91,6 +102,13 @@ export const OrderForm: React.FC<OrderFormProps> = ({
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    // Strict Login Validation
+    if (!userProfile) {
+      setErrorMessage(language === 'bn' ? 'অর্ডার করতে আপনাকে অবশ্যই লগইন করতে হবে।' : 'You must log in to place an order.');
+      if (onLoginClick) onLoginClick();
+      return;
+    }
 
     // Validations
     if (!playerId.trim()) {
@@ -241,52 +259,107 @@ export const OrderForm: React.FC<OrderFormProps> = ({
   }
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-8" id="order-form">
-      {/* STEP 1: CHOOSE PACKAGE */}
-      <div className="bg-[#161B22] border border-white/10 rounded-3xl p-6 shadow-2xl" id="step-package">
-        <label className="text-base font-bold text-slate-200 flex items-center space-x-2 mb-4">
-          <TrendingUp className="w-5 h-5 text-orange-400" />
-          <span>{t('selectPackageStep')}</span>
-        </label>
-        
-        <PackageList
-          packages={packages}
-          selectedPackage={selectedPackage}
-          onSelectPackage={setSelectedPackage}
-        />
-      </div>
-
-      {/* STEP 2: PLAYER ID */}
-      <div className="bg-[#161B22] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl" id="step-uid">
-        <div className="flex items-start justify-between">
-          <label htmlFor="player-id-input" className="text-base font-bold text-slate-200 flex items-center space-x-2">
-            <User className="w-5 h-5 text-orange-400" />
-            <span>{t('enterUid')}</span>
-          </label>
+    <div className="space-y-6">
+      {/* Strict Authentication Banner */}
+      {!userProfile && (
+        <div className="bg-amber-500/10 border border-amber-500/20 rounded-3xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg animate-fade-in" id="auth-requirement-banner">
+          <div className="flex items-center space-x-4 text-left">
+            <div className="p-3 bg-amber-500/20 text-amber-400 rounded-2xl shrink-0">
+              <Wallet className="w-6 h-6 animate-pulse" />
+            </div>
+            <div className="space-y-0.5">
+              <h4 className="text-base font-extrabold text-slate-100">
+                {language === 'bn' ? 'অর্ডার করতে লগইন করুন' : 'Authentication Required'}
+              </h4>
+              <p className="text-xs text-slate-300 leading-relaxed max-w-md">
+                {language === 'bn' 
+                  ? 'ডায়মন্ড টপ-আপ অর্ডার করতে প্রথমে আপনার অ্যাকাউন্টে লগইন অথবা রেজিস্টার করুন।' 
+                  : 'You must log in or register your account before you can place any top-up orders.'}
+              </p>
+            </div>
+          </div>
           <button
             type="button"
-            onClick={() => setShowUidGuide(!showUidGuide)}
-            className="text-xs text-orange-400 hover:text-orange-300 flex items-center space-x-1 font-semibold transition-all focus:outline-none"
+            onClick={onLoginClick}
+            className="px-6 py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition-all active:scale-95 shrink-0 w-full sm:w-auto shadow-md"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>{t('howToFindUid')}</span>
-            {showUidGuide ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {language === 'bn' ? 'লগইন / রেজিস্টার' : 'Log In / Register'}
           </button>
         </div>
+      )}
 
-        {/* Input box */}
-        <div className="relative">
-          <input
-            id="player-id-input"
-            type="text"
-            required
-            pattern="[0-9]*"
-            inputMode="numeric"
-            value={playerId}
-            onChange={(e) => setPlayerId(e.target.value.replace(/\D/g, ''))}
-            placeholder={t('uidPlaceholder')}
-            className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl px-4 py-3.5 text-lg font-mono font-bold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
+      {errorMessage && (
+        <div className="bg-red-500/15 border border-red-500/20 rounded-2xl p-4 text-red-400 text-sm font-semibold flex items-center space-x-2.5 animate-fade-in" id="order-error-message">
+          <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleFormSubmit} className="space-y-8" id="order-form">
+        {/* STEP 1: CHOOSE PACKAGE */}
+        <div className="bg-[#161B22] border border-white/10 rounded-3xl p-6 shadow-2xl" id="step-package">
+          <label className="text-base font-bold text-slate-200 flex items-center space-x-2 mb-4">
+            <TrendingUp className="w-5 h-5 text-orange-400" />
+            <span>{t('selectPackageStep')}</span>
+          </label>
+          
+          <PackageList
+            packages={packages}
+            selectedPackage={selectedPackage}
+            onSelectPackage={(pkg) => {
+              if (!userProfile) {
+                setErrorMessage(language === 'bn' ? 'অর্ডার করতে আপনাকে অবশ্যই লগইন করতে হবে।' : 'You must log in to place an order.');
+                if (onLoginClick) onLoginClick();
+                return;
+              }
+              setSelectedPackage(pkg);
+            }}
           />
+        </div>
+
+        {/* STEP 2: PLAYER ID */}
+        <div className="bg-[#161B22] border border-white/10 rounded-3xl p-6 space-y-4 shadow-2xl" id="step-uid">
+          <div className="flex items-start justify-between">
+            <label htmlFor="player-id-input" className="text-base font-bold text-slate-200 flex items-center space-x-2">
+              <User className="w-5 h-5 text-orange-400" />
+              <span>{t('enterUid')}</span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowUidGuide(!showUidGuide)}
+              className="text-xs text-orange-400 hover:text-orange-300 flex items-center space-x-1 font-semibold transition-all focus:outline-none"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>{t('howToFindUid')}</span>
+              {showUidGuide ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </button>
+          </div>
+
+          {/* Input box */}
+          <div className="relative">
+            <input
+              id="player-id-input"
+              type="text"
+              required
+              pattern="[0-9]*"
+              inputMode="numeric"
+              value={playerId}
+              onFocus={() => {
+                if (!userProfile) {
+                  setErrorMessage(language === 'bn' ? 'অর্ডার করতে আপনাকে অবশ্যই লগইন করতে হবে।' : 'You must log in to place an order.');
+                  if (onLoginClick) onLoginClick();
+                }
+              }}
+              onChange={(e) => {
+                if (!userProfile) {
+                  if (onLoginClick) onLoginClick();
+                  return;
+                }
+                setPlayerId(e.target.value.replace(/\D/g, ''));
+              }}
+              placeholder={t('uidPlaceholder')}
+              className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl px-4 py-3.5 text-lg font-mono font-bold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
+            />
           <span className="absolute right-3.5 top-3.5 text-xs text-slate-500 font-mono tracking-widest hidden sm:inline">
             UID
           </span>
@@ -664,5 +737,6 @@ export const OrderForm: React.FC<OrderFormProps> = ({
         </div>
       )}
     </form>
+  </div>
   );
 };

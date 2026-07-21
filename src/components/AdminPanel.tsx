@@ -35,6 +35,17 @@ import {
   Wallet
 } from 'lucide-react';
 
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  Legend, 
+  ResponsiveContainer 
+} from 'recharts';
+
 interface AdminPanelProps {
   currentUserEmail?: string;
   onSettingsUpdated: () => void;
@@ -299,6 +310,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   });
 
+  // Helper to compute daily completed vs pending orders for Recharts
+  const getOrderPerformanceData = () => {
+    const dailyMap: { [key: string]: { timestamp: number; dateStr: string; completed: number; pending: number } } = {};
+    
+    // Generate a list of the last 7 calendar days to ensure even empty days show up nicely on the chart
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const key = `${yyyy}-${mm}-${dd}`;
+      const displayDate = d.toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-US', { month: 'short', day: 'numeric' });
+      
+      dailyMap[key] = {
+        timestamp: d.getTime(),
+        dateStr: displayDate,
+        completed: 0,
+        pending: 0
+      };
+    }
+    
+    orders.forEach(order => {
+      let d: Date;
+      if (order.createdAt instanceof Date) {
+        d = order.createdAt;
+      } else if (order.createdAt && typeof order.createdAt.toDate === 'function') {
+        d = order.createdAt.toDate();
+      } else if (order.createdAt) {
+        d = new Date(order.createdAt);
+      } else {
+        return;
+      }
+      
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const key = `${yyyy}-${mm}-${dd}`;
+      
+      if (dailyMap[key]) {
+        if (order.status === 'Delivered' || order.status === 'Verified') {
+          dailyMap[key].completed += 1;
+        } else if (order.status === 'Pending') {
+          dailyMap[key].pending += 1;
+        }
+      }
+    });
+    
+    return Object.values(dailyMap).sort((a, b) => a.timestamp - b.timestamp);
+  };
+
   // Access check form if not authenticated
   if (!isAuthenticated) {
     return (
@@ -505,6 +567,80 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* A. ORDERS MANAGEMENT */}
       {activeSubTab === 'orders' && (
         <div className="space-y-4" id="panel-orders">
+          {/* Recharts Visual Order Performance Chart */}
+          <div className="bg-[#161B22] border border-white/10 rounded-3xl p-5 md:p-6 shadow-2xl space-y-4 animate-fade-in" id="order-performance-chart-card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-3">
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-100 font-sans tracking-wide">
+                  {language === 'bn' ? 'অর্ডার পারফরম্যান্স চার্ট' : 'Order Performance Chart'}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {language === 'bn' ? 'গত ৭ দিনের দৈনিক ডেলিভারড এবং পেন্ডিং অর্ডারের তুলনা' : 'Daily completed vs pending orders over the last 7 calendar days'}
+                </p>
+              </div>
+              <div className="flex items-center space-x-3 text-xs font-mono self-start sm:self-center">
+                <span className="flex items-center space-x-1.5 text-emerald-400">
+                  <span className="w-2.5 h-2.5 rounded bg-emerald-500 inline-block" />
+                  <span>{language === 'bn' ? 'ডেলিভারড' : 'Completed'}</span>
+                </span>
+                <span className="flex items-center space-x-1.5 text-amber-500">
+                  <span className="w-2.5 h-2.5 rounded bg-amber-500 inline-block" />
+                  <span>{language === 'bn' ? 'পেন্ডিং' : 'Pending'}</span>
+                </span>
+              </div>
+            </div>
+
+            <div className="h-[250px] w-full" id="recharts-wrapper">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={getOrderPerformanceData()}
+                  margin={{ top: 10, right: 10, left: -25, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#21262D" vertical={false} />
+                  <XAxis 
+                    dataKey="dateStr" 
+                    stroke="#8B949E" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false} 
+                  />
+                  <YAxis 
+                    stroke="#8B949E" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false} 
+                    allowDecimals={false}
+                  />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: '#0D1117', 
+                      borderColor: '#30363D', 
+                      borderRadius: '12px',
+                      color: '#C9D1D9',
+                      fontFamily: 'sans-serif'
+                    }} 
+                    itemStyle={{ fontSize: '11px' }}
+                    labelStyle={{ fontSize: '12px', fontWeight: 'bold', color: '#F0F6FC' }}
+                  />
+                  <Bar 
+                    name={language === 'bn' ? 'ডেলিভারড' : 'Completed'} 
+                    dataKey="completed" 
+                    fill="#10B981" 
+                    radius={[4, 4, 0, 0]} 
+                    maxBarSize={28}
+                  />
+                  <Bar 
+                    name={language === 'bn' ? 'পেন্ডিং' : 'Pending'} 
+                    dataKey="pending" 
+                    fill="#F59E0B" 
+                    radius={[4, 4, 0, 0]} 
+                    maxBarSize={28}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
           {/* Search Bar */}
           <div className="relative">
             <Search className="absolute left-3.5 top-3 text-slate-500 w-4.5 h-4.5" />
