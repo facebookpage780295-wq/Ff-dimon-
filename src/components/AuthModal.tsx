@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLanguage } from './LanguageContext';
 import { auth } from '../lib/firebase';
+import { saveUserProfile } from '../lib/db';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword,
@@ -42,6 +43,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             displayName: name.trim()
           });
         }
+
+        // Save profile in Firestore with phone number
+        await saveUserProfile(credential.user.uid, name.trim(), email.trim(), phone.trim());
       } else {
         // Login user
         await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -111,9 +115,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </label>
               <input
                 type="text"
+                required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Shakib Al Hasan"
+                className="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
+              />
+            </div>
+          )}
+
+          {/* Phone Number (Sign Up only) */}
+          {isSignUp && (
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-300 flex items-center space-x-1.5">
+                <Phone className="w-3.5 h-3.5 text-orange-400" />
+                <span>{language === 'bn' ? 'ফোন নম্বর' : 'Phone Number'}</span>
+              </label>
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="e.g. 01712345678"
                 className="w-full bg-slate-950 border border-slate-800 focus:border-orange-500 rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
               />
             </div>

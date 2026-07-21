@@ -107,5 +107,10 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // 4. Users Collection
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
   }
 }

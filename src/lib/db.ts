@@ -3,6 +3,8 @@ import {
   doc, 
   getDocs, 
   getDoc, 
+  getDocFromCache,
+  getDocsFromCache,
   setDoc, 
   addDoc, 
   updateDoc, 
@@ -13,8 +15,64 @@ import {
   serverTimestamp,
   deleteDoc
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, auth } from './firebase';
 import { DiamondPackage, Order, AppSetting, OrderStatus } from '../types';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const isPermissionError = error instanceof Error && (
+    error.message.includes('permission') || 
+    error.message.includes('insufficient') ||
+    (error as any).code === 'permission-denied'
+  );
+
+  if (isPermissionError) {
+    const errInfo: FirestoreErrorInfo = {
+      error: error instanceof Error ? error.message : String(error),
+      authInfo: {
+        userId: auth.currentUser?.uid,
+        email: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        isAnonymous: auth.currentUser?.isAnonymous,
+        tenantId: auth.currentUser?.tenantId,
+        providerInfo: auth.currentUser?.providerData?.map(provider => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || []
+      },
+      operationType,
+      path
+    };
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+    throw new Error(JSON.stringify(errInfo));
+  }
+  throw error;
+}
 
 // Default packages list for fallback / seed
 export const defaultPackages: DiamondPackage[] = [
@@ -104,28 +162,77 @@ export async function seedDatabaseIfEmpty() {
 
 // 2. Settings Operations
 export async function getAppSettings(): Promise<AppSetting> {
+  const docRef = doc(db, 'settings', 'global_config');
+  
+  // 1. Try cache first (Instant response if offline/cached)
   try {
-    const settingsSnap = await getDoc(doc(db, 'settings', 'global_config'));
+    const cacheSnap = await getDocFromCache(docRef);
+    if (cacheSnap.exists()) {
+      // Return cached settings, but trigger an async background update to keep cache fresh
+      getDoc(docRef).then((serverSnap) => {
+        if (serverSnap.exists()) {
+          console.log('Background settings refreshed from server.');
+        }
+      }).catch(err => {
+        console.warn('Background settings fetch failed (offline):', err.message);
+      });
+      return cacheSnap.data() as AppSetting;
+    }
+  } catch (cacheErr) {
+    // Cache miss or disabled, proceed to server
+  }
+
+  // 2. Fallback to server with a 3-second timeout so we never hang the UI
+  try {
+    const settingsSnap = await Promise.race([
+      getDoc(docRef),
+      new Promise<any>((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+    ]);
     if (settingsSnap.exists()) {
       return settingsSnap.data() as AppSetting;
     }
   } catch (err) {
-    console.error('Error fetching settings:', err);
+    console.error('Error fetching settings (falling back to defaults):', err);
   }
   return defaultSettings;
 }
 
 export async function saveAppSettings(settings: Partial<AppSetting>): Promise<void> {
   const settingsDocRef = doc(db, 'settings', 'global_config');
-  await setDoc(settingsDocRef, settings, { merge: true });
+  try {
+    await setDoc(settingsDocRef, settings, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, 'settings/global_config');
+  }
 }
 
 // 3. Packages Operations
 export async function getPackages(): Promise<DiamondPackage[]> {
+  const packagesColRef = collection(db, 'packages');
+  const q = query(packagesColRef, orderBy('price', 'asc'));
+
+  // 1. Try cache first
   try {
-    const packagesColRef = collection(db, 'packages');
-    const q = query(packagesColRef, orderBy('price', 'asc'));
-    const snap = await getDocs(q);
+    const cacheSnap = await getDocsFromCache(q);
+    if (!cacheSnap.empty) {
+      // Trigger background update
+      getDocs(q).then((serverSnap) => {
+        console.log('Background packages refreshed from server.');
+      }).catch(err => {
+        console.warn('Background packages fetch failed (offline):', err.message);
+      });
+      return cacheSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DiamondPackage));
+    }
+  } catch (cacheErr) {
+    // Cache miss or disabled
+  }
+
+  // 2. Fallback to server with a 3-second timeout
+  try {
+    const snap = await Promise.race([
+      getDocs(q),
+      new Promise<any>((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+    ]);
     
     if (snap.empty) {
       return defaultPackages;
@@ -133,31 +240,50 @@ export async function getPackages(): Promise<DiamondPackage[]> {
     
     return snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as DiamondPackage));
   } catch (err) {
-    console.error('Error fetching packages:', err);
+    // Intercept permission-denied
+    try {
+      handleFirestoreError(err, OperationType.LIST, 'packages');
+    } catch (formattedErr) {
+      console.error('Error intercepting package list permissions:', formattedErr);
+    }
+    console.error('Error fetching packages (falling back to defaults):', err);
     return defaultPackages;
   }
 }
 
 export async function savePackage(pkg: DiamondPackage): Promise<void> {
   const pkgDocRef = doc(db, 'packages', pkg.id);
-  await setDoc(pkgDocRef, pkg, { merge: true });
+  try {
+    await setDoc(pkgDocRef, pkg, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `packages/${pkg.id}`);
+  }
 }
 
 export async function deletePackage(pkgId: string): Promise<void> {
   const pkgDocRef = doc(db, 'packages', pkgId);
-  await deleteDoc(pkgDocRef);
+  try {
+    await deleteDoc(pkgDocRef);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `packages/${pkgId}`);
+  }
 }
 
 // 4. Orders Operations
 export async function createOrder(orderData: Omit<Order, 'id' | 'status' | 'createdAt'>): Promise<string> {
   const ordersColRef = collection(db, 'orders');
-  const docRef = await addDoc(ordersColRef, {
-    ...orderData,
-    status: 'Pending',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
-  return docRef.id;
+  try {
+    const docRef = await addDoc(ordersColRef, {
+      ...orderData,
+      status: 'Pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    return docRef.id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'orders');
+    throw err;
+  }
 }
 
 export async function getOrderById(orderId: string): Promise<Order | null> {
@@ -173,6 +299,11 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
       } as Order;
     }
   } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.GET, `orders/${orderId}`);
+    } catch (formattedErr) {
+      throw formattedErr;
+    }
     console.error('Error getting order by id:', err);
   }
   return null;
@@ -196,6 +327,11 @@ export async function getOrdersByPlayerId(playerId: string): Promise<Order[]> {
       } as Order;
     });
   } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.LIST, 'orders');
+    } catch (formattedErr) {
+      throw formattedErr;
+    }
     console.error('Error getting orders by playerId:', err);
     return [];
   }
@@ -204,7 +340,6 @@ export async function getOrdersByPlayerId(playerId: string): Promise<Order[]> {
 export async function getOrdersByEmailOrPhone(contact: string): Promise<Order[]> {
   try {
     const ordersColRef = collection(db, 'orders');
-    // We check either customerPhone or customerEmail
     const trimmed = contact.trim();
     let q = query(
       ordersColRef, 
@@ -231,6 +366,11 @@ export async function getOrdersByEmailOrPhone(contact: string): Promise<Order[]>
       } as Order;
     });
   } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.LIST, 'orders');
+    } catch (formattedErr) {
+      throw formattedErr;
+    }
     console.error('Error getting orders by email/phone:', err);
     return [];
   }
@@ -250,6 +390,11 @@ export async function getAllOrders(): Promise<Order[]> {
       } as Order;
     });
   } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.LIST, 'orders');
+    } catch (formattedErr) {
+      throw formattedErr;
+    }
     console.error('Error getting all orders:', err);
     return [];
   }
@@ -264,5 +409,32 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus, ad
   if (adminNotes !== undefined) {
     updates.adminNotes = adminNotes;
   }
-  await updateDoc(docRef, updates);
+  try {
+    await updateDoc(docRef, updates);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export interface UserProfile {
+  uid: string;
+  name: string;
+  email: string;
+  phone: string;
+  createdAt?: any;
+}
+
+export async function saveUserProfile(uid: string, name: string, email: string, phone: string): Promise<void> {
+  const userDocRef = doc(db, 'users', uid);
+  try {
+    await setDoc(userDocRef, {
+      uid,
+      name,
+      email,
+      phone,
+      createdAt: serverTimestamp()
+    }, { merge: true });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+  }
 }

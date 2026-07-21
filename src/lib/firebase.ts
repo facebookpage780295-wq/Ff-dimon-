@@ -3,18 +3,18 @@ import { getFirestore } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAlbO29_47OGQJfpc4FJy7T8EsSit0ObWU",
-  authDomain: "positive-legend-xt3g1.firebaseapp.com",
-  projectId: "positive-legend-xt3g1",
-  storageBucket: "positive-legend-xt3g1.firebasestorage.app",
-  messagingSenderId: "509043548192",
-  appId: "1:509043548192:web:0385150df4a14d91cf9c45"
+  apiKey: "AIzaSyB_B4lyENiousy_nAhTK2ViRI9GO0q2Xmk",
+  authDomain: "nabil-dimon.firebaseapp.com",
+  projectId: "nabil-dimon",
+  storageBucket: "nabil-dimon.firebasestorage.app",
+  messagingSenderId: "1065398567335",
+  appId: "1:1065398567335:web:9e812b1efd546986377682"
 };
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firestore with specific database ID
-export const db = getFirestore(app, "ai-studio-ffdiamondtopupbd-0b54f9e3-da9e-4300-a7d4-e5de944c94a8");
+// Initialize Firestore
+export const db = getFirestore(app);
 
 export const auth = getAuth(app);
