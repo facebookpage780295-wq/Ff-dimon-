@@ -16,6 +16,7 @@ export const translations: Translations = {
   trackOrder: { bn: "অর্ডার ট্র্যাক", en: "Track Order" },
   guide: { bn: "গাইড ও হেল্প", en: "Guide & Help" },
   admin: { bn: "এডমিন প্যানেল", en: "Admin Panel" },
+  profile: { bn: "প্রোফাইল ও অর্ডার", en: "Profile & Orders" },
   login: { bn: "লগইন", en: "Login" },
   logout: { bn: "লগআউট", en: "Logout" },
   welcome: { bn: "স্বাগতম", en: "Welcome" },

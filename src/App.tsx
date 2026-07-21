@@ -6,13 +6,19 @@ import { OrderTracking } from './components/OrderTracking';
 import { TrustSection } from './components/TrustSection';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthModal } from './components/AuthModal';
+import { UserProfileAndOrders } from './components/UserProfileAndOrders';
+import { AddMoney } from './components/AddMoney';
+import { BottomNav } from './components/BottomNav';
 import { auth } from './lib/firebase';
 import { onAuthStateChanged, User as FirebaseUser, signOut } from 'firebase/auth';
 import { 
   seedDatabaseIfEmpty, 
   getAppSettings, 
   getPackages, 
-  createOrder 
+  createOrder,
+  getUserProfile,
+  UserProfile,
+  deductUserBalance
 } from './lib/db';
 import { AppSetting, DiamondPackage } from './types';
 import { 
@@ -25,7 +31,9 @@ import {
   Volume2, 
   Sparkles,
   Award,
-  BookOpen
+  BookOpen,
+  Wallet,
+  User
 } from 'lucide-react';
 
 function AppContent() {
@@ -36,6 +44,7 @@ function AppContent() {
 
   // Auth States
   const [currentUser, setCurrentUser] = useState<FirebaseUser | null>(null);
+  const [currentUserProfile, setCurrentUserProfile] = useState<UserProfile | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
@@ -64,18 +73,30 @@ function AppContent() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
-      if (user && user.email === 'facebookpage780295@gmail.com') {
-        setIsAdmin(true);
+      if (user) {
+        if (user.email === 'facebookpage780295@gmail.com') {
+          setIsAdmin(true);
+          try {
+            // Admin logged in - seed database if it's currently empty
+            await seedDatabaseIfEmpty();
+            // Reload settings and packages in case they were just seeded
+            await refreshConfig();
+          } catch (err) {
+            console.error('Error seeding on admin login:', err);
+          }
+        } else {
+          setIsAdmin(false);
+        }
+
         try {
-          // Admin logged in - seed database if it's currently empty
-          await seedDatabaseIfEmpty();
-          // Reload settings and packages in case they were just seeded
-          await refreshConfig();
+          const profile = await getUserProfile(user.uid);
+          setCurrentUserProfile(profile);
         } catch (err) {
-          console.error('Error seeding on admin login:', err);
+          console.error('Error loading user profile:', err);
         }
       } else {
         setIsAdmin(false);
+        setCurrentUserProfile(null);
       }
     });
     return () => unsubscribe();
@@ -94,6 +115,17 @@ function AppContent() {
     }
   };
 
+  const refreshUserProfile = async () => {
+    if (currentUser) {
+      try {
+        const profile = await getUserProfile(currentUser.uid);
+        setCurrentUserProfile(profile);
+      } catch (err) {
+        console.error('Error refreshing user profile:', err);
+      }
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await signOut(auth);
@@ -104,11 +136,23 @@ function AppContent() {
 
   const handleOrderSubmit = async (orderData: any) => {
     try {
-      const orderId = await createOrder(orderData);
+      if (orderData.paymentMethod === 'Wallet') {
+        if (!currentUser) {
+          throw new Error('You must be logged in to pay with wallet.');
+        }
+        await deductUserBalance(currentUser.uid, orderData.price);
+        await refreshUserProfile();
+      }
+
+      const fullOrderData = {
+        ...orderData,
+        userId: currentUser?.uid || undefined
+      };
+      const orderId = await createOrder(fullOrderData);
       return orderId;
     } catch (err) {
       console.error('Failed to save order in Firestore:', err);
-      return null;
+      throw err; // throw error so the form shows the precise validation/error message (e.g., Insufficient balance)
     }
   };
 
@@ -132,7 +176,7 @@ function AppContent() {
   )}`;
 
   return (
-    <div className="min-h-screen bg-[#0A0D14] text-slate-100 flex flex-col selection:bg-orange-500 selection:text-slate-950 font-sans" id="app-root-layout">
+    <div className="min-h-screen bg-[#0A0D14] text-slate-100 flex flex-col selection:bg-orange-500 selection:text-slate-950 font-sans pb-24" id="app-root-layout">
       
       {/* Notice Banner Ticker */}
       {settings.noticeBanner && (
@@ -174,6 +218,9 @@ function AppContent() {
                   setSelectedPackage={setSelectedPackage}
                   onSubmitOrder={handleOrderSubmit}
                   currentUserEmail={currentUser?.email || undefined}
+                  currentUserPhone={currentUserProfile?.phone || undefined}
+                  userProfile={currentUserProfile}
+                  onRefreshProfile={refreshUserProfile}
                 />
               </div>
             </div>
@@ -286,6 +333,71 @@ function AppContent() {
           </div>
         )}
 
+        {activeTab === 'profile' && (
+          <div className="animate-fade-in" id="tab-profile">
+            {currentUser ? (
+              <UserProfileAndOrders 
+                currentUser={currentUser}
+                userProfile={currentUserProfile}
+                settings={settings}
+              />
+            ) : (
+              <div className="max-w-md mx-auto bg-[#161B22] border border-white/10 rounded-3xl p-8 text-center space-y-5 shadow-2xl my-10" id="profile-login-prompt">
+                <div className="w-16 h-16 bg-orange-500/10 text-orange-400 border border-orange-500/20 rounded-full flex items-center justify-center mx-auto animate-bounce">
+                  <User className="w-8 h-8" />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold text-slate-100">{language === 'bn' ? 'আমার প্রোফাইল' : 'My Profile'}</h3>
+                  <p className="text-sm text-slate-400">
+                    {language === 'bn' 
+                      ? 'আপনার প্রোফাইল, ওয়ালেট ব্যালেন্স এবং পূর্বের অর্ডারের তালিকা দেখতে লগইন করুন।' 
+                      : 'Please log in to view your profile, wallet balance, and previous orders.'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-extrabold rounded-2xl text-sm transition-all shadow-lg shadow-orange-500/20 active:scale-95"
+                >
+                  {language === 'bn' ? 'লগইন / সাইনআপ করুন' : 'Login / Signup'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'add_money' && (
+          <div className="animate-fade-in" id="tab-add_money">
+            {currentUser ? (
+              <AddMoney 
+                currentUser={currentUser}
+                userProfile={currentUserProfile}
+                settings={settings}
+                onRefreshProfile={refreshUserProfile}
+              />
+            ) : (
+              <div className="max-w-md mx-auto bg-[#161B22] border border-white/10 rounded-3xl p-8 text-center space-y-5 shadow-2xl my-10" id="add-money-login-prompt">
+                <div className="w-16 h-16 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full flex items-center justify-center mx-auto animate-bounce">
+                  <Wallet className="w-8 h-8" />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-xl font-bold text-slate-100">{language === 'bn' ? 'ওয়ালেটে টাকা এড করুন' : 'Load Wallet'}</h3>
+                  <p className="text-sm text-slate-400">
+                    {language === 'bn' 
+                      ? 'বিকাশ, নগদ বা রকেট দিয়ে সহজে ওয়ালেট টাকা লোড করতে দয়া করে লগইন করুন।' 
+                      : 'Please log in to load money into your wallet via bKash, Nagad, or Rocket.'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-slate-950 font-extrabold rounded-2xl text-sm transition-all shadow-lg shadow-orange-500/20 active:scale-95"
+                >
+                  {language === 'bn' ? 'লগইন / সাইনআপ করুন' : 'Login / Signup'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === 'admin' && (
           <div className="animate-fade-in" id="tab-admin">
             <AdminPanel 
@@ -335,6 +447,15 @@ function AppContent() {
 
         </div>
       </footer>
+
+      {/* Fixed Mobile-first Bottom Navigation Bar */}
+      <BottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        currentUser={currentUser}
+        isAdmin={isAdmin || currentUser?.email === 'facebookpage780295@gmail.com'}
+        onLoginClick={() => setIsAuthModalOpen(true)}
+      />
 
       {/* Auth Modal */}
       <AuthModal

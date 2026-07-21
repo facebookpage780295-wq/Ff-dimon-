@@ -16,7 +16,7 @@ import {
   deleteDoc
 } from 'firebase/firestore';
 import { db, auth } from './firebase';
-import { DiamondPackage, Order, AppSetting, OrderStatus } from '../types';
+import { DiamondPackage, Order, AppSetting, OrderStatus, AddMoneyRequest } from '../types';
 
 export enum OperationType {
   CREATE = 'create',
@@ -421,20 +421,235 @@ export interface UserProfile {
   name: string;
   email: string;
   phone: string;
+  balance?: number;
   createdAt?: any;
 }
 
 export async function saveUserProfile(uid: string, name: string, email: string, phone: string): Promise<void> {
   const userDocRef = doc(db, 'users', uid);
   try {
+    const snap = await getDoc(userDocRef);
+    let initialBalance = 0;
+    if (snap.exists() && snap.data().balance !== undefined) {
+      initialBalance = snap.data().balance;
+    }
     await setDoc(userDocRef, {
       uid,
       name,
       email,
       phone,
+      balance: initialBalance,
       createdAt: serverTimestamp()
     }, { merge: true });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+  }
+}
+
+export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  try {
+    const docRef = doc(db, 'users', uid);
+    const snap = await getDoc(docRef);
+    if (snap.exists()) {
+      return snap.data() as UserProfile;
+    }
+  } catch (err) {
+    console.error('Error getting user profile:', err);
+  }
+  return null;
+}
+
+export async function getOrdersByUser(uid: string, email?: string, phone?: string): Promise<Order[]> {
+  try {
+    const ordersColRef = collection(db, 'orders');
+    let orders: Order[] = [];
+
+    // Query by userId
+    const qUser = query(ordersColRef, where('userId', '==', uid));
+    const snapUser = await getDocs(qUser);
+    snapUser.docs.forEach(doc => {
+      const data = doc.data();
+      orders.push({
+        id: doc.id,
+        ...data,
+        createdAt: data.createdAt ? data.createdAt.toDate() : new Date()
+      } as Order);
+    });
+
+    // Query by email
+    if (email) {
+      const qEmail = query(ordersColRef, where('customerEmail', '==', email.trim()));
+      const snapEmail = await getDocs(qEmail);
+      snapEmail.docs.forEach(doc => {
+        if (!orders.some(o => o.id === doc.id)) {
+          const data = doc.data();
+          orders.push({
+            id: doc.id,
+            ...data,
+            createdAt: data.createdAt ? data.createdAt.toDate() : new Date()
+          } as Order);
+        }
+      });
+    }
+
+    // Query by phone
+    if (phone) {
+      const qPhone = query(ordersColRef, where('customerPhone', '==', phone.trim()));
+      const snapPhone = await getDocs(qPhone);
+      snapPhone.docs.forEach(doc => {
+        if (!orders.some(o => o.id === doc.id)) {
+          const data = doc.data();
+          orders.push({
+            id: doc.id,
+            ...data,
+            createdAt: data.createdAt ? data.createdAt.toDate() : new Date()
+          } as Order);
+        }
+      });
+    }
+
+    // Sort by createdAt descending in memory
+    orders.sort((a, b) => {
+      const dateA = a.createdAt instanceof Date ? a.createdAt.getTime() : new Date(a.createdAt).getTime();
+      const dateB = b.createdAt instanceof Date ? b.createdAt.getTime() : new Date(b.createdAt).getTime();
+      return dateB - dateA;
+    });
+
+    return orders;
+  } catch (err) {
+    console.error('Error getting user orders:', err);
+    return [];
+  }
+}
+
+export async function submitAddMoneyRequest(
+  userId: string,
+  userName: string,
+  userEmail: string,
+  amount: number,
+  paymentMethod: 'bKash' | 'Nagad' | 'Rocket',
+  senderNumber: string,
+  transactionId: string
+): Promise<string> {
+  const docRef = await addDoc(collection(db, 'add_money_requests'), {
+    userId,
+    userName,
+    userEmail,
+    amount,
+    paymentMethod,
+    senderNumber,
+    transactionId,
+    status: 'Pending',
+    createdAt: serverTimestamp()
+  });
+  return docRef.id;
+}
+
+export async function getAddMoneyRequestsByUser(userId: string): Promise<AddMoneyRequest[]> {
+  try {
+    const q = query(collection(db, 'add_money_requests'), where('userId', '==', userId));
+    const snap = await getDocs(q);
+    const requests: AddMoneyRequest[] = [];
+    snap.docs.forEach(doc => {
+      const data = doc.data();
+      requests.push({
+        id: doc.id,
+        ...data,
+        createdAt: data.createdAt ? data.createdAt.toDate() : new Date()
+      } as AddMoneyRequest);
+    });
+    requests.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return requests;
+  } catch (err) {
+    console.error('Error fetching user add money requests:', err);
+    return [];
+  }
+}
+
+export async function getAllAddMoneyRequests(): Promise<AddMoneyRequest[]> {
+  try {
+    const snap = await getDocs(collection(db, 'add_money_requests'));
+    const requests: AddMoneyRequest[] = [];
+    snap.docs.forEach(doc => {
+      const data = doc.data();
+      requests.push({
+        id: doc.id,
+        ...data,
+        createdAt: data.createdAt ? data.createdAt.toDate() : new Date()
+      } as AddMoneyRequest);
+    });
+    requests.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return requests;
+  } catch (err) {
+    console.error('Error fetching all add money requests:', err);
+    return [];
+  }
+}
+
+export async function approveAddMoneyRequest(requestId: string, adminNotes?: string): Promise<void> {
+  try {
+    const requestDocRef = doc(db, 'add_money_requests', requestId);
+    const requestSnap = await getDoc(requestDocRef);
+    if (!requestSnap.exists()) {
+      throw new Error('Add money request not found');
+    }
+    const requestData = requestSnap.data();
+    if (requestData.status !== 'Pending') {
+      throw new Error('Request is already processed');
+    }
+    
+    const { userId, amount } = requestData;
+    const userDocRef = doc(db, 'users', userId);
+    const userSnap = await getDoc(userDocRef);
+    
+    let currentBalance = 0;
+    if (userSnap.exists()) {
+      currentBalance = userSnap.data().balance || 0;
+    }
+    
+    const newBalance = currentBalance + amount;
+    await updateDoc(userDocRef, { balance: newBalance });
+    await updateDoc(requestDocRef, {
+      status: 'Approved',
+      adminNotes: adminNotes || '',
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    console.error('Error approving add money request:', err);
+    throw err;
+  }
+}
+
+export async function rejectAddMoneyRequest(requestId: string, adminNotes?: string): Promise<void> {
+  try {
+    const requestDocRef = doc(db, 'add_money_requests', requestId);
+    await updateDoc(requestDocRef, {
+      status: 'Rejected',
+      adminNotes: adminNotes || '',
+      updatedAt: serverTimestamp()
+    });
+  } catch (err) {
+    console.error('Error rejecting add money request:', err);
+    throw err;
+  }
+}
+
+export async function deductUserBalance(uid: string, amount: number): Promise<void> {
+  try {
+    const userDocRef = doc(db, 'users', uid);
+    const userSnap = await getDoc(userDocRef);
+    if (!userSnap.exists()) {
+      throw new Error('User not found');
+    }
+    const currentBalance = userSnap.data().balance || 0;
+    if (currentBalance < amount) {
+      throw new Error('Insufficient balance');
+    }
+    await updateDoc(userDocRef, {
+      balance: currentBalance - amount
+    });
+  } catch (err) {
+    console.error('Error deducting user balance:', err);
+    throw err;
   }
 }

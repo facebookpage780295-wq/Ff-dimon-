@@ -66,6 +66,20 @@ service cloud.firestore {
         && (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp);
     }
 
+    function isValidAddMoneyRequest(data) {
+      return data.userId is string && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 256
+        && data.userEmail is string && data.userEmail.size() <= 256
+        && data.amount is number
+        && (data.paymentMethod == 'bKash' || data.paymentMethod == 'Nagad' || data.paymentMethod == 'Rocket')
+        && data.senderNumber is string && data.senderNumber.size() <= 32
+        && data.transactionId is string && data.transactionId.size() <= 64
+        && data.status is string && data.status.size() <= 32
+        && (!data.keys().hasAny(['adminNotes']) || (data.adminNotes is string && data.adminNotes.size() <= 2000))
+        && (!data.keys().hasAny(['createdAt']) || data.createdAt is timestamp)
+        && (!data.keys().hasAny(['updatedAt']) || data.updatedAt is timestamp);
+    }
+
     // --- Collections Match Rules ---
 
     // 1. Settings Collection
@@ -111,6 +125,19 @@ service cloud.firestore {
     // 4. Users Collection
     match /users/{userId} {
       allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // 5. Add Money Requests Collection
+    match /add_money_requests/{requestId} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == incoming().userId
+        && isValidAddMoneyRequest(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidAddMoneyRequest(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
     }
   }
 }

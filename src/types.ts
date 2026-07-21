@@ -18,7 +18,7 @@ export interface Order {
   packageId: string;
   diamonds: number;
   price: number;
-  paymentMethod: 'bKash' | 'Nagad' | 'Rocket';
+  paymentMethod: 'bKash' | 'Nagad' | 'Rocket' | 'Wallet';
   senderNumber: string;
   transactionId: string;
   status: OrderStatus;
@@ -26,6 +26,21 @@ export interface Order {
   updatedAt?: any;
   customerPhone?: string;
   customerEmail?: string;
+  userId?: string;
+  adminNotes?: string;
+}
+
+export interface AddMoneyRequest {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  amount: number;
+  paymentMethod: 'bKash' | 'Nagad' | 'Rocket';
+  senderNumber: string;
+  transactionId: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAt: any;
   adminNotes?: string;
 }
 

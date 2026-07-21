@@ -86,6 +86,21 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{t('guide')}</span>
             </button>
 
+            {currentUser && (
+              <button
+                onClick={() => setActiveTab('profile')}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 flex items-center space-x-1.5 ${
+                  activeTab === 'profile'
+                    ? 'bg-orange-500/10 text-orange-400 border border-orange-500/20 shadow-[0_0_15px_rgba(249,115,22,0.1)]'
+                    : 'text-slate-400 hover:text-orange-400 hover:bg-slate-900'
+                }`}
+                id="nav-profile"
+              >
+                <User className="w-4 h-4" />
+                <span>{t('profile')}</span>
+              </button>
+            )}
+
             {isAdmin && (
               <button
                 onClick={() => setActiveTab('admin')}
@@ -163,54 +178,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Navigation - Mobile Drawer/Bar */}
-      <div className="md:hidden flex justify-around bg-slate-950 border-t border-slate-900 py-2.5 px-2" id="mobile-nav">
-        <button
-          onClick={() => setActiveTab('home')}
-          className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-all ${
-            activeTab === 'home' ? 'text-orange-400' : 'text-slate-400 hover:text-orange-400'
-          }`}
-          id="mobile-nav-home"
-        >
-          <Gamepad2 className="w-5 h-5" />
-          <span>{t('home')}</span>
-        </button>
 
-        <button
-          onClick={() => setActiveTab('track')}
-          className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-all ${
-            activeTab === 'track' ? 'text-orange-400' : 'text-slate-400 hover:text-orange-400'
-          }`}
-          id="mobile-nav-track"
-        >
-          <Search className="w-5 h-5" />
-          <span>{t('trackOrder')}</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('guide')}
-          className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-all ${
-            activeTab === 'guide' ? 'text-orange-400' : 'text-slate-400 hover:text-orange-400'
-          }`}
-          id="mobile-nav-guide"
-        >
-          <HelpCircle className="w-5 h-5" />
-          <span>{t('guide')}</span>
-        </button>
-
-        {isAdmin && (
-          <button
-            onClick={() => setActiveTab('admin')}
-            className={`flex flex-col items-center space-y-0.5 text-[10px] font-medium transition-all ${
-              activeTab === 'admin' ? 'text-amber-400 font-bold' : 'text-slate-400 hover:text-orange-400'
-            }`}
-            id="mobile-nav-admin"
-          >
-            <Shield className="w-5 h-5" />
-            <span>{t('admin')}</span>
-          </button>
-        )}
-      </div>
     </header>
   );
 };

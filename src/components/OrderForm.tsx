@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useLanguage } from './LanguageContext';
 import { DiamondPackage, AppSetting } from '../types';
 import { PackageList } from './PackageList';
+import { UserProfile } from '../lib/db';
 import { 
   User, 
   HelpCircle, 
@@ -15,7 +16,8 @@ import {
   Loader2, 
   CheckCircle,
   TrendingUp,
-  MessageSquare
+  MessageSquare,
+  Wallet
 } from 'lucide-react';
 
 interface OrderFormProps {
@@ -28,7 +30,7 @@ interface OrderFormProps {
     packageId: string;
     diamonds: number;
     price: number;
-    paymentMethod: 'bKash' | 'Nagad' | 'Rocket';
+    paymentMethod: 'bKash' | 'Nagad' | 'Rocket' | 'Wallet';
     senderNumber: string;
     transactionId: string;
     customerPhone?: string;
@@ -36,6 +38,8 @@ interface OrderFormProps {
   }) => Promise<string | null>;
   currentUserEmail?: string;
   currentUserPhone?: string;
+  userProfile?: UserProfile | null;
+  onRefreshProfile?: () => Promise<void>;
 }
 
 export const OrderForm: React.FC<OrderFormProps> = ({
@@ -46,10 +50,12 @@ export const OrderForm: React.FC<OrderFormProps> = ({
   onSubmitOrder,
   currentUserEmail = '',
   currentUserPhone = '',
+  userProfile = null,
+  onRefreshProfile,
 }) => {
   const { t, language } = useLanguage();
   const [playerId, setPlayerId] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Rocket'>('bKash');
+  const [paymentMethod, setPaymentMethod] = useState<'bKash' | 'Nagad' | 'Rocket' | 'Wallet'>('bKash');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
   const [customerPhone, setCustomerPhone] = useState(currentUserPhone);
@@ -96,35 +102,52 @@ export const OrderForm: React.FC<OrderFormProps> = ({
       setErrorMessage(language === 'bn' ? 'দয়া করে একটি ডায়মন্ড প্যাকেজ সিলেক্ট করুন।' : 'Please select a diamond package.');
       return;
     }
-    if (!senderNumber.trim()) {
-      setErrorMessage(language === 'bn' ? 'টাকা পাঠানোর মোবাইল নম্বরটি দিন।' : 'Please enter your sender mobile number.');
-      return;
-    }
-    if (senderNumber.length < 11 || isNaN(Number(senderNumber))) {
-      setErrorMessage(language === 'bn' ? 'সঠিক ১১-ডিজিটের মোবাইল নম্বর দিন।' : 'Please enter a valid 11-digit mobile number.');
-      return;
-    }
-    if (!transactionId.trim()) {
-      setErrorMessage(language === 'bn' ? 'পেমেন্ট ট্রানজেকশন আইডি (TrxID) দিন।' : 'Please enter the Transaction ID.');
-      return;
+    if (paymentMethod === 'Wallet') {
+      if (!userProfile) {
+        setErrorMessage(language === 'bn' ? 'ওয়ালেট ব্যালেন্স দিয়ে কিনতে দয়া করে লগইন করুন।' : 'Please log in to purchase using wallet balance.');
+        return;
+      }
+      const balance = userProfile.balance || 0;
+      if (balance < selectedPackage.price) {
+        setErrorMessage(language === 'bn' ? 'আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই। দয়া করে টাকা লোড করুন।' : 'Insufficient wallet balance. Please add money first.');
+        return;
+      }
+    } else {
+      if (!senderNumber.trim()) {
+        setErrorMessage(language === 'bn' ? 'টাকা পাঠানোর মোবাইল নম্বরটি দিন।' : 'Please enter your sender mobile number.');
+        return;
+      }
+      if (senderNumber.length < 11 || isNaN(Number(senderNumber))) {
+        setErrorMessage(language === 'bn' ? 'সঠিক ১১-ডিজিটের মোবাইল নম্বর দিন।' : 'Please enter a valid 11-digit mobile number.');
+        return;
+      }
+      if (!transactionId.trim()) {
+        setErrorMessage(language === 'bn' ? 'পেমেন্ট ট্রানজেকশন আইডি (TrxID) দিন।' : 'Please enter the Transaction ID.');
+        return;
+      }
     }
 
     setIsSubmitting(true);
     try {
+      const isWallet = paymentMethod === 'Wallet';
       const orderId = await onSubmitOrder({
         playerId: playerId.trim(),
         packageId: selectedPackage.id,
         diamonds: selectedPackage.diamonds + (selectedPackage.bonus || 0),
         price: selectedPackage.price,
         paymentMethod,
-        senderNumber: senderNumber.trim(),
-        transactionId: transactionId.trim().toUpperCase(),
+        senderNumber: isWallet ? 'Wallet' : senderNumber.trim(),
+        transactionId: isWallet ? `WALLET_PAID_${Date.now()}` : transactionId.trim().toUpperCase(),
         customerPhone: customerPhone.trim() || undefined,
         customerEmail: customerEmail.trim() || undefined,
       });
 
       if (orderId) {
         setSuccessOrderId(orderId);
+        // Refresh balance after wallet purchase
+        if (isWallet && onRefreshProfile) {
+          await onRefreshProfile();
+        }
         // Reset form
         setPlayerId('');
         setSenderNumber('');
@@ -135,7 +158,12 @@ export const OrderForm: React.FC<OrderFormProps> = ({
       }
     } catch (err) {
       console.error(err);
-      setErrorMessage(language === 'bn' ? 'সার্ভার ত্রুটি! আবার চেষ্টা করুন।' : 'Server error! Please try again.');
+      const isInsufficient = err instanceof Error && err.message.toLowerCase().includes('insufficient');
+      if (isInsufficient) {
+        setErrorMessage(language === 'bn' ? 'আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।' : 'Insufficient wallet balance.');
+      } else {
+        setErrorMessage(language === 'bn' ? 'সার্ভার ত্রুটি! আবার চেষ্টা করুন।' : 'Server error! Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -288,18 +316,21 @@ export const OrderForm: React.FC<OrderFormProps> = ({
               <span>{t('selectPayment')}</span>
             </label>
 
-            <div className="grid grid-cols-3 gap-3" id="payment-tabs">
-              {(['bKash', 'Nagad', 'Rocket'] as const).map((method) => {
+            <div className={`grid ${userProfile ? 'grid-cols-4' : 'grid-cols-3'} gap-2.5`} id="payment-tabs">
+              {(['bKash', 'Nagad', 'Rocket', 'Wallet'] as const).map((method) => {
+                if (method === 'Wallet' && !userProfile) return null;
+
                 const isActive = paymentMethod === method;
                 let colorClass = '';
-                let borderClass = '';
                 
                 if (method === 'bKash') {
                   colorClass = isActive ? 'bg-[#e2125f]/15 text-[#e2125f] border-[#e2125f]' : 'hover:border-[#e2125f]/30';
                 } else if (method === 'Nagad') {
                   colorClass = isActive ? 'bg-[#f47321]/15 text-[#f47321] border-[#f47321]' : 'hover:border-[#f47321]/30';
-                } else {
+                } else if (method === 'Rocket') {
                   colorClass = isActive ? 'bg-[#8c3494]/15 text-[#8c3494] border-[#8c3494]' : 'hover:border-[#8c3494]/30';
+                } else {
+                  colorClass = isActive ? 'bg-amber-500/15 text-amber-400 border-amber-500' : 'hover:border-amber-500/30';
                 }
 
                 return (
@@ -307,7 +338,7 @@ export const OrderForm: React.FC<OrderFormProps> = ({
                     key={method}
                     type="button"
                     onClick={() => setPaymentMethod(method)}
-                    className={`p-3.5 rounded-xl border font-bold text-sm sm:text-base transition-all duration-200 flex flex-col items-center justify-center space-y-1 ${
+                    className={`p-2.5 rounded-xl border font-bold text-xs sm:text-sm transition-all duration-200 flex flex-col items-center justify-center space-y-1 ${
                       isActive 
                         ? 'border-2 scale-[1.02] shadow-md shadow-black/40' 
                         : 'bg-[#0D1117] border-white/10 text-slate-400'
@@ -315,11 +346,11 @@ export const OrderForm: React.FC<OrderFormProps> = ({
                     id={`btn-payment-${method}`}
                   >
                     {/* Visual Mock Logo */}
-                    <span className="text-lg tracking-tight font-sans">
-                      {method}
+                    <span className="text-sm tracking-tight font-sans">
+                      {method === 'Wallet' ? (language === 'bn' ? 'ওয়ালেট' : 'Wallet') : method}
                     </span>
-                    <span className="text-[9px] font-mono opacity-80 uppercase tracking-widest font-normal">
-                      Manual
+                    <span className="text-[8px] font-mono opacity-80 uppercase tracking-widest font-normal">
+                      {method === 'Wallet' ? `৳${userProfile?.balance || 0}` : 'Manual'}
                     </span>
                   </button>
                 );
@@ -328,101 +359,137 @@ export const OrderForm: React.FC<OrderFormProps> = ({
           </div>
 
           {/* Money Transfer Instructions */}
-          <div className="bg-[#0D1117] border border-white/10 rounded-xl p-4 sm:p-5 space-y-3.5" id="send-money-guide">
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans flex items-center space-x-1.5">
-              <span className="inline-block w-2 h-2 bg-orange-400 rounded-full animate-ping" />
-              <span>{t('sendMoneyInstructions')}</span>
-            </p>
-
-            {/* Configured Number display */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1C2128] border border-white/5 p-3.5 rounded-xl">
-              <div className="flex items-center space-x-3">
-                <div className={`p-2 rounded-lg font-bold text-xs uppercase ${
-                  paymentMethod === 'bKash' ? 'bg-[#e2125f]/15 text-[#e2125f]' :
-                  paymentMethod === 'Nagad' ? 'bg-[#f47321]/15 text-[#f47321]' :
-                  'bg-[#8c3494]/15 text-[#8c3494]'
-                }`}>
-                  {paymentMethod}
+          {paymentMethod === 'Wallet' ? (
+            <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-4 sm:p-5 space-y-3" id="wallet-payment-info">
+              <div className="flex items-center space-x-3 text-amber-400">
+                <Wallet className="w-6 h-6 animate-pulse" />
+                <h4 className="text-sm font-bold">{language === 'bn' ? 'ওয়ালেট ব্যালেন্স দিয়ে কিনছেন' : 'Paying via Wallet Balance'}</h4>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans">
+                {language === 'bn' 
+                  ? `আপনি আপনার ওয়ালেট ব্যালেন্স থেকে সরাসরি ডায়মন্ড কিনতে যাচ্ছেন। অর্ডারের পর আপনার ওয়ালেট ব্যালেন্স থেকে ${selectedPackage.price} ৳ কেটে নেওয়া হবে।` 
+                  : `You are purchasing directly using your wallet balance. After order submission, ${selectedPackage.price} BDT will be deducted from your wallet.`
+                }
+              </p>
+              <div className="flex justify-between items-center bg-slate-950/60 p-3.5 rounded-xl border border-white/5 text-xs">
+                <div className="space-y-0.5">
+                  <span className="text-slate-400 block">{language === 'bn' ? 'আপনার বর্তমান ব্যালেন্স:' : 'Your Current Balance:'}</span>
+                  <span className="text-sm font-bold text-slate-100 font-mono">৳{userProfile?.balance || 0}</span>
                 </div>
-                <div>
-                  <span className="text-base font-mono font-bold text-slate-100 select-all tracking-wider">
-                    {getGatewayNumber()}
-                  </span>
-                  <span className="block text-[10px] text-slate-400 font-medium">
-                    ({t('personal')})
+                <div className="space-y-0.5 text-right">
+                  <span className="text-slate-400 block">{language === 'bn' ? 'বাকি থাকবে:' : 'Remaining Balance:'}</span>
+                  <span className={`text-sm font-bold font-mono ${((userProfile?.balance || 0) - selectedPackage.price) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                    ৳{Math.max(0, (userProfile?.balance || 0) - selectedPackage.price)}
                   </span>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={() => copyToClipboard(getGatewayNumber())}
-                className="px-3 py-2 bg-[#0D1117] hover:bg-slate-800 text-slate-300 hover:text-orange-400 border border-white/10 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1 transition-all"
-              >
-                {copiedNumber ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-emerald-400">{t('copied')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>{language === 'bn' ? 'নম্বর কপি করুন' : 'Copy Number'}</span>
-                  </>
-                )}
-              </button>
             </div>
+          ) : (
+            <div className="bg-[#0D1117] border border-white/10 rounded-xl p-4 sm:p-5 space-y-3.5" id="send-money-guide">
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed font-sans flex items-center space-x-1.5">
+                <span className="inline-block w-2 h-2 bg-orange-400 rounded-full animate-ping" />
+                <span>{t('sendMoneyInstructions')}</span>
+              </p>
 
-            {/* Total Amount to Send */}
-            <div className="pt-2 border-t border-slate-900 flex justify-between items-center text-xs text-slate-400 font-semibold">
-              <span>{language === 'bn' ? 'মোট পেমেন্ট পরিমাণ:' : 'Total Payable Amount:'}</span>
-              <span className="text-lg font-bold text-amber-400 font-sans">{selectedPackage.price} BDT (৳)</span>
+              {/* Configured Number display */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1C2128] border border-white/5 p-3.5 rounded-xl">
+                <div className="flex items-center space-x-3">
+                  <div className={`p-2 rounded-lg font-bold text-xs uppercase ${
+                    paymentMethod === 'bKash' ? 'bg-[#e2125f]/15 text-[#e2125f]' :
+                    paymentMethod === 'Nagad' ? 'bg-[#f47321]/15 text-[#f47321]' :
+                    'bg-[#8c3494]/15 text-[#8c3494]'
+                  }`}>
+                    {paymentMethod}
+                  </div>
+                  <div>
+                    <span className="text-base font-mono font-bold text-slate-100 select-all tracking-wider">
+                      {getGatewayNumber()}
+                    </span>
+                    <span className="block text-[10px] text-slate-400 font-medium">
+                      ({t('personal')})
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(getGatewayNumber())}
+                  className="px-3 py-2 bg-[#0D1117] hover:bg-slate-800 text-slate-300 hover:text-orange-400 border border-white/10 rounded-lg text-xs font-semibold flex items-center justify-center space-x-1 transition-all"
+                >
+                  {copiedNumber ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-400">{t('copied')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{language === 'bn' ? 'নম্বর কপি করুন' : 'Copy Number'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Total Amount to Send */}
+              <div className="pt-2 border-t border-slate-900 flex justify-between items-center text-xs text-slate-400 font-semibold">
+                <span>{language === 'bn' ? 'মোট পেমেন্ট পরিমাণ:' : 'Total Payable Amount:'}</span>
+                <span className="text-lg font-bold text-amber-400 font-sans">{selectedPackage.price} BDT (৳)</span>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* STEP 4: PAYMENT VERIFICATION FORM */}
           <div className="space-y-4 pt-2" id="verification-form-fields">
-            <label className="text-base font-bold text-slate-200 flex items-center space-x-2">
-              <PhoneCall className="w-5 h-5 text-orange-400" />
-              <span>{t('paymentDetails')}</span>
-            </label>
+            {paymentMethod !== 'Wallet' ? (
+              <>
+                <label className="text-base font-bold text-slate-200 flex items-center space-x-2">
+                  <PhoneCall className="w-5 h-5 text-orange-400" />
+                  <span>{t('paymentDetails')}</span>
+                </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Sender number */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-300">{t('senderNumber')} *</span>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-3.5 text-slate-500 font-mono text-xs">+88</span>
-                  <input
-                    type="text"
-                    required
-                    pattern="[0-9]*"
-                    inputMode="numeric"
-                    maxLength={11}
-                    value={senderNumber}
-                    onChange={(e) => setSenderNumber(e.target.value.replace(/\D/g, ''))}
-                    placeholder={t('senderPlaceholder')}
-                    className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl pl-12 pr-4 py-3 text-sm font-mono font-semibold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
-                  />
-                </div>
-              </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Sender number */}
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-300">{t('senderNumber')} *</span>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-3.5 text-slate-500 font-mono text-xs">+88</span>
+                      <input
+                        type="text"
+                        required
+                        pattern="[0-9]*"
+                        inputMode="numeric"
+                        maxLength={11}
+                        value={senderNumber}
+                        onChange={(e) => setSenderNumber(e.target.value.replace(/\D/g, ''))}
+                        placeholder={t('senderPlaceholder')}
+                        className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl pl-12 pr-4 py-3 text-sm font-mono font-semibold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all"
+                      />
+                    </div>
+                  </div>
 
-              {/* Transaction ID */}
-              <div className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-300">{t('transactionId')} *</span>
-                <div className="relative">
-                  <Hash className="absolute left-3.5 top-3.5 text-slate-500 w-4 h-4" />
-                  <input
-                    type="text"
-                    required
-                    value={transactionId}
-                    onChange={(e) => setTransactionId(e.target.value)}
-                    placeholder={t('trxIdPlaceholder')}
-                    className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl pl-10 pr-4 py-3 text-sm font-mono font-semibold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all uppercase"
-                  />
+                  {/* Transaction ID */}
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-300">{t('transactionId')} *</span>
+                    <div className="relative">
+                      <Hash className="absolute left-3.5 top-3.5 text-slate-500 w-4 h-4" />
+                      <input
+                        type="text"
+                        required
+                        value={transactionId}
+                        onChange={(e) => setTransactionId(e.target.value)}
+                        placeholder={t('trxIdPlaceholder')}
+                        className="w-full bg-[#0D1117] border border-white/10 focus:border-orange-500 rounded-xl pl-10 pr-4 py-3 text-sm font-mono font-semibold text-slate-100 placeholder-slate-600 focus:ring-1 focus:ring-orange-500/40 outline-none transition-all uppercase"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            ) : (
+              <label className="text-base font-bold text-slate-200 flex items-center space-x-2">
+                <User className="w-5 h-5 text-orange-400" />
+                <span>{language === 'bn' ? 'অর্ডার ট্র্যাকিং কন্টাক্ট' : 'Tracking Contact'}</span>
+              </label>
+            )}
 
             {/* Optional Customer Contact for tracking */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
